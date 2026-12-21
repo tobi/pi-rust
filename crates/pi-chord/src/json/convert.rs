@@ -244,11 +244,32 @@ impl<'de> Visitor<'de> for JsonVisitor {
 
     fn visit_map<A: MapAccess<'de>>(self, mut access: A) -> Result<Json, A::Error> {
         let mut map = JsonMap::new();
-        while let Some((key, value)) = access.next_entry::<String, Json>()? {
+        while let Some(key) = access.next_key::<String>()? {
+            // With serde_json's `arbitrary_precision` feature (enabled by any crate in the build), its
+            // deserializer hands every number to `deserialize_any` as a one-entry map with this key.
+            if map.is_empty() && key == ARBITRARY_PRECISION_NUMBER {
+                let text: String = access.next_value()?;
+                return number_from_text(&text);
+            }
+            let value: Json = access.next_value()?;
             map.insert(key, value);
         }
         Ok(Json::object(map))
     }
+}
+
+/// The map key serde_json uses for numbers under `arbitrary_precision`.
+const ARBITRARY_PRECISION_NUMBER: &str = "$serde_json::private::Number";
+
+fn number_from_text<E: de::Error>(text: &str) -> Result<Json, E> {
+    if let Ok(value) = text.parse::<i64>() {
+        return Ok(Json::from(value));
+    }
+    if let Ok(value) = text.parse::<u64>() {
+        return Ok(Json::from(value));
+    }
+    let value: f64 = text.parse().map_err(|_| E::custom(format!("invalid JSON number {text:?}")))?;
+    Json::from_f64(value).ok_or_else(|| E::custom("non-finite number is not strict JSON"))
 }
 
 impl<'de> Deserialize<'de> for Json {
@@ -271,4 +292,19 @@ macro_rules! json {
     ($($tokens:tt)+) => {
         $crate::Json::from($crate::__private::serde_json::json!($($tokens)+))
     };
+}
+
+#[cfg(test)]
+mod arbitrary_precision_tests {
+    use super::*;
+
+    /// What serde_json's deserializer passes to `deserialize_any` for numbers under `arbitrary_precision`.
+    #[test]
+    fn numbers_given_as_arbitrary_precision_maps_stay_numbers() {
+        let wire = r#"{"a": {"$serde_json::private::Number": "1.5"}, "b": {"$serde_json::private::Number": "7"}}"#;
+        let json: Json = serde_json::from_str(wire).unwrap();
+        assert_eq!(json, Json::parse(r#"{"a": 1.5, "b": 7}"#).unwrap());
+        let plain: Json = serde_json::from_str(r#"{"$other": 1}"#).unwrap();
+        assert_eq!(plain, Json::parse(r#"{"$other": 1}"#).unwrap());
+    }
 }
