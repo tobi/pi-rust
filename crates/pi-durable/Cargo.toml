@@ -13,6 +13,11 @@ autotests = false
 name = "integration"
 path = "tests/main.rs"
 
+[features]
+default = ["rquickjs"]
+rquickjs = ["pi-codemode/rquickjs"]
+quickjs-jit = ["pi-codemode/quickjs-jit"]
+
 [dependencies]
 async-trait.workspace = true
 base64.workspace = true
@@ -22,7 +27,7 @@ notify = "8.2.0"
 pi-agent.workspace = true
 pi-ai.workspace = true
 pi-chord = { path = "../pi-chord" }
-pi-codemode = { path = "../pi-codemode" }
+pi-codemode = { path = "../pi-codemode", default-features = false }
 pi-telemetry.workspace = true
 rusqlite = { version = "0.44", features = ["bundled"] }
 ring.workspace = true

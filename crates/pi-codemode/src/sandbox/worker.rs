@@ -7,6 +7,11 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc;
 
+#[cfg(all(feature = "rquickjs", feature = "quickjs-jit"))]
+compile_error!("Enable either `rquickjs` or `quickjs-jit`, not both");
+#[cfg(not(any(feature = "rquickjs", feature = "quickjs-jit")))]
+compile_error!("Enable either `rquickjs` or `quickjs-jit`");
+
 use rquickjs::context::EvalOptions;
 use rquickjs::function::Opt;
 use rquickjs::{CatchResultExt, CaughtError, Context, Ctx, Function, Object, Persistent, Runtime, Value};
@@ -16,8 +21,11 @@ use super::types::{CodemodeDuring, CodemodeOutputItem};
 
 const PRELUDE_SOURCE: &str = include_str!("prelude.js");
 const DETERMINISTIC_SOURCE: &str = include_str!("deterministic.js");
-/// The `rquickjs` version in Cargo.toml, which pins the engine; part of the fingerprint.
+/// The QuickJS crate version in Cargo.toml, which pins the engine; part of the fingerprint.
+#[cfg(feature = "rquickjs")]
 const ENGINE_VERSION: &str = "0.14.0";
+#[cfg(feature = "quickjs-jit")]
+const ENGINE_VERSION: &str = "0.15.1";
 /// Bumped whenever the worker or the scripts change what a deterministic script observes, beyond what
 /// the fingerprint's other parts (engine version, script hash, limits) already capture.
 const DETERMINISTIC_VERSION: u32 = 1;
@@ -461,7 +469,10 @@ mod tests {
     #[test]
     fn engine_version_matches_the_manifest() {
         let manifest = include_str!("../../Cargo.toml");
+        #[cfg(feature = "rquickjs")]
         assert!(manifest.contains(&format!("rquickjs = {{ version = \"{ENGINE_VERSION}\"")));
+        #[cfg(feature = "quickjs-jit")]
+        assert!(manifest.contains(&format!("quickjs-jit = {{ version = \"{ENGINE_VERSION}\"")));
     }
 
     #[test]
